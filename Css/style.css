@@ -1,0 +1,146 @@
+/* Style général */
+body {
+    font-family: Arial, sans-serif;
+    background-color: #f0f5f9;
+    color: #263445;
+    margin: 0;
+    padding: 30px;
+}
+
+/* Titres */
+h1 {
+    color: #075985;
+    text-align: center;
+    margin-bottom: 30px;
+}
+
+h2 {
+    color: #0369a1;
+    margin-top: 30px;
+}
+
+h3 {
+    color: #075985;
+}
+
+/* Paragraphes */
+p {
+    line-height: 1.6;
+}
+
+/* Formulaires */
+form {
+    background-color: white;
+    padding: 25px;
+    border-radius: 10px;
+    max-width: 600px;
+    margin: 20px auto;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.08);
+}
+
+/* Champs de saisie */
+input, select, textarea {
+    width: 100%;
+    padding: 10px;
+    margin: 8px 0 18px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    box-sizing: border-box;
+}
+
+/* Boutons */
+button, input[type="submit"] {
+    background-color: #0369a1;
+    color: white;
+    padding: 11px 20px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+button:hover, input[type="submit"]:hover {
+    background-color: #075985;
+}
+
+/* Liens */
+a {
+    color: #0284c7;
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+/* Tableaux */
+table {
+    width: 100%;
+    border-collapse: collapse;
+    background-color: white;
+    margin: 20px 0;
+}
+
+th, td {
+    padding: 12px;
+    border: 1px solid #e2e8f0;
+    text-align: left;
+}
+
+th {
+    background-color: #075985;
+    color: white;
+}
+
+/* Bouton de déconnexion */
+button a {
+    color: white;
+}
+
+/* Page de connexion */
+.connexion {
+    max-width: 450px;
+    margin: 80px auto;
+    text-align: center;
+}
+
+.connexion h1 {
+    font-size: 36px;
+    margin-bottom: 5px;
+}
+
+.sous-titre {
+    color: #64748b;
+    margin-bottom: 35px;
+}
+
+.connexion h2 {
+    margin-bottom: 20px;
+}
+
+.connexion form {
+    text-align: left;
+}
+
+.connexion button {
+    width: 100%;
+}
+
+.erreur {
+    color: red;
+    text-align: center;
+}
+/* Bannière IFROCEAN */
+body::before {
+    content: "IFROCEAN";
+    display: block;
+    height: 230px;
+    margin: -30px -30px 30px;
+    background-image: linear-gradient(rgba(0,0,0,0.3), rgba(0,0,0,0.3)), url("../Images/plage.jpg");
+    background-size: cover;
+    background-position: center;
+    color: white;
+    text-align: center;
+    line-height: 190px;
+    font-size: 40px;
+    font-weight: bold;
+}

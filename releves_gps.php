@@ -15,96 +15,197 @@ if ($_SESSION['user']['role'] != 'preleveur') {
 
 include_once "config.php";
 
+// Connexion à la base de données
 $db = new PDO(
-    'mysql:host='.Config::HOST.';dbname='.Config::DBNAME.';charset=utf8',
-    Config::USER,
-    Config::PASSWORD
+        'mysql:host=' . Config::HOST . ';dbname=' . Config::DBNAME . ';charset=utf8mb4',
+        Config::USER,
+        Config::PASSWORD
 );
 
-// Récupérer les plages
-$req = $db->prepare('SELECT * FROM Plage');
-$req->execute();
-$plages = $req->fetchAll();
+// Récupérer les plages et les études
+$plages = $db->query('SELECT * FROM Plage')->fetchAll();
+$etudes = $db->query('SELECT * FROM Etudes')->fetchAll();
 
-// Récupérer les études
-$req = $db->prepare('SELECT * FROM Etudes');
-$req->execute();
-$etudes = $req->fetchAll();
+$message = '';
 
-// Enregistrer le relevé GPS
+// Enregistrer la collecte et la zone
 if (isset($_POST['envoyer'])) {
 
-    $date = $_POST['date_collecte'];
-    $plage = $_POST['id_plage'];
-    $etude = $_POST['id_etude'];
-    $latitude = $_POST['latitude'];
-    $longitude = $_POST['longitude'];
+    try {
 
-    $req = $db->prepare(
-        'INSERT INTO Collecte_des_donnes
-        (date_collecte, id_plage, id_etude, latitude, longitude)
-        VALUES (?, ?, ?, ?, ?)'
-    );
+        $db->beginTransaction();
 
-    $req->execute([$date, $plage, $etude, $latitude, $longitude]);
+        $date = $_POST['date_collecte'];
+        $plage = $_POST['id_plage'];
+        $etude = $_POST['id_etude'];
+        $personnes = $_POST['nombre_personnes'];
+        $nomZone = trim($_POST['nom_zone']);
 
-    $message = "Le relevé GPS a bien été enregistré.";
+        // Récupérer les quatre points GPS
+        $points = [];
+
+        for ($i = 1; $i <= 4; $i++) {
+            $points[$i] = [
+                    'latitude' => $_POST['latitude'.$i],
+                    'longitude' => $_POST['longitude'.$i]
+            ];
+        }
+
+        // Enregistrer la collecte
+        $req = $db->prepare(
+                'INSERT INTO Collecte_des_donnes
+            (date_collecte, id_plage, id_etude, nombre_personnes)
+            VALUES (?, ?, ?, ?)'
+        );
+
+        $req->execute([$date, $plage, $etude, $personnes]);
+
+        $idCollecte = $db->lastInsertId();
+
+        // Calculer la superficie de la zone
+        $latitudeMoyenne = 0;
+
+        foreach ($points as $point) {
+            $latitudeMoyenne += $point['latitude'];
+        }
+
+        $latitudeMoyenne /= 4;
+
+        $x = [];
+        $y = [];
+
+        foreach ($points as $point) {
+            $x[] = $point['longitude'] * 111320 * cos(deg2rad($latitudeMoyenne));
+            $y[] = $point['latitude'] * 110540;
+        }
+
+        $surface = 0;
+
+        for ($i = 0; $i < 4; $i++) {
+            $j = ($i + 1) % 4;
+            $surface += ($x[$i] * $y[$j]) - ($x[$j] * $y[$i]);
+        }
+
+        $surface = abs($surface) / 2;
+
+        // Enregistrer la zone
+        $req = $db->prepare(
+                'INSERT INTO zone (nom_zone, surface_m2, id_collecte)
+            VALUES (?, ?, ?)'
+        );
+
+        $req->execute([$nomZone, $surface, $idCollecte]);
+
+        $idZone = $db->lastInsertId();
+
+        // Enregistrer les quatre points GPS
+        $req = $db->prepare(
+                'INSERT INTO sommet (id_zone, rang, latitude, longitude)
+            VALUES (?, ?, ?, ?)'
+        );
+
+        foreach ($points as $rang => $point) {
+            $req->execute([
+                    $idZone,
+                    $rang,
+                    $point['latitude'],
+                    $point['longitude']
+            ]);
+        }
+
+        $db->commit();
+
+        $message = "Le relevé GPS et la zone ont bien été enregistrés.";
+
+    } catch (Exception $e) {
+
+        if ($db->inTransaction()) {
+            $db->rollBack();
+        }
+
+        $message = "Erreur lors de l'enregistrement.";
+    }
 }
 ?>
 
-<h1>Saisie des relevés GPS</h1>
+<!DOCTYPE html>
+<html lang="fr">
 
-<?php if (isset($message)) { ?>
-    <p><?php echo $message; ?></p>
-<?php } ?>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Relevés GPS - IFROCEAN</title>
 
-<form method="POST">
+    <link rel="stylesheet" href="Css/style.css">
+</head>
 
-    <label>Date de collecte :</label>
-    <input type="date" name="date_collecte" required>
+<body>
 
-    <br><br>
+<div class="connexion">
 
-    <label>Plage :</label>
-    <select name="id_plage" required>
-        <option value="">Choisir une plage</option>
+    <h1>IFROCEAN</h1>
+    <p class="sous-titre">Saisie des relevés GPS</p>
 
-        <?php foreach ($plages as $plage) { ?>
-            <option value="<?php echo $plage['id_plage']; ?>">
-                <?php echo htmlspecialchars($plage['nom_plage']); ?>
-            </option>
+    <?php if ($message != '') { ?>
+        <p><?= htmlspecialchars($message) ?></p>
+    <?php } ?>
+
+    <form method="POST">
+
+        <label>Date de collecte :</label>
+        <input type="date" name="date_collecte" required>
+
+        <label>Plage :</label>
+        <select name="id_plage" required>
+            <option value="">Choisir une plage</option>
+
+            <?php foreach ($plages as $plage) { ?>
+                <option value="<?= $plage['id_plage'] ?>">
+                    <?= htmlspecialchars($plage['nom_plage']) ?>
+                </option>
+            <?php } ?>
+
+        </select>
+
+        <label>Étude :</label>
+        <select name="id_etude" required>
+            <option value="">Choisir une étude</option>
+
+            <?php foreach ($etudes as $etude) { ?>
+                <option value="<?= $etude['id_etude'] ?>">
+                    <?= htmlspecialchars($etude['nom_etude']) ?>
+                </option>
+            <?php } ?>
+
+        </select>
+
+        <label>Nombre de personnes :</label>
+        <input type="number" name="nombre_personnes" min="1" required>
+
+        <label>Nom de la zone :</label>
+        <input type="text" name="nom_zone" required>
+
+        <h2>Coordonnées GPS</h2>
+
+        <?php for ($i = 1; $i <= 4; $i++) { ?>
+
+            <h3>Point <?= $i ?></h3>
+
+            <label>Latitude :</label>
+            <input type="number" step="any" name="latitude<?= $i ?>" required>
+
+            <label>Longitude :</label>
+            <input type="number" step="any" name="longitude<?= $i ?>" required>
+
         <?php } ?>
-    </select>
 
-    <br><br>
+        <button type="submit" name="envoyer">Enregistrer</button>
 
-    <label>Étude :</label>
-    <select name="id_etude" required>
-        <option value="">Choisir une étude</option>
+    </form>
 
-        <?php foreach ($etudes as $etude) { ?>
-            <option value="<?php echo $etude['id_etude']; ?>">
-                <?php echo htmlspecialchars($etude['nom_etude']); ?>
-            </option>
-        <?php } ?>
-    </select>
+    <p><a href="dashboard.php">← Retour au tableau de bord</a></p>
 
-    <br><br>
+</div>
 
-    <label>Latitude :</label>
-    <input type="number" step="any" name="latitude" required>
-
-    <br><br>
-
-    <label>Longitude :</label>
-    <input type="number" step="any" name="longitude" required>
-
-    <br><br>
-
-    <button type="submit" name="envoyer">Enregistrer</button>
-
-</form>
-
-<br>
-
-<a href="dashboard.php">Retour au tableau de bord</a>
+</body>
+</html>

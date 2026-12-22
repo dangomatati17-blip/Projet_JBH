@@ -1,4 +1,5 @@
 <?php
+// Démarrer la session
 session_start();
 
 // Vérifier si l'utilisateur est connecté
@@ -7,17 +8,19 @@ if (!isset($_SESSION['user'])) {
     exit();
 }
 
+// Importer la configuration
 include_once "config.php";
 
+// Connexion à la base de données
 $db = new PDO(
-    'mysql:host='.Config::HOST.';dbname='.Config::DBNAME,
-    Config::USER,
-    Config::PASSWORD
+        'mysql:host=' . Config::HOST . ';dbname=' . Config::DBNAME . ';charset=utf8mb4',
+        Config::USER,
+        Config::PASSWORD
 );
 
 // Récupérer l'historique des collectes
 $req = $db->prepare(
-    'SELECT
+        'SELECT
         c.id_collecte,
         c.date_collecte,
         c.latitude,
@@ -34,42 +37,73 @@ $req = $db->prepare(
     ORDER BY c.date_collecte DESC'
 );
 
+// Exécuter la requête
 $req->execute();
+
+// Récupérer les résultats
 $collectes = $req->fetchAll();
 ?>
 
-<h1>Historique des collectes</h1>
+<!DOCTYPE html>
+<html lang="fr">
 
-<table border="1" cellpadding="10">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Historique - IFROCEAN</title>
 
-    <tr>
-        <th>Collecte</th>
-        <th>Date</th>
-        <th>Plage</th>
-        <th>Étude</th>
-        <th>Latitude</th>
-        <th>Longitude</th>
-        <th>Espèce</th>
-        <th>Nombre d'individus</th>
-    </tr>
+    <link rel="stylesheet" href="Css/style.css">
+</head>
 
-    <?php foreach ($collectes as $collecte) { ?>
+<body>
+
+<div class="connexion">
+
+    <h1>IFROCEAN</h1>
+    <p class="sous-titre">Historique des collectes</p>
+
+    <h2>Liste des collectes enregistrées</h2>
+
+    <table>
 
         <tr>
-            <td><?= $collecte['id_collecte'] ?></td>
-            <td><?= $collecte['date_collecte'] ?></td>
-            <td><?= htmlspecialchars($collecte['nom_plage'] ?? '') ?></td>
-            <td><?= htmlspecialchars($collecte['nom_etude'] ?? '') ?></td>
-            <td><?= $collecte['latitude'] ?></td>
-            <td><?= $collecte['longitude'] ?></td>
-            <td><?= htmlspecialchars($collecte['nom_espece'] ?? 'Aucun comptage') ?></td>
-            <td><?= $collecte['nombre_individus'] ?? '-' ?></td>
+            <th>Collecte</th>
+            <th>Date</th>
+            <th>Plage</th>
+            <th>Étude</th>
+            <th>Latitude</th>
+            <th>Longitude</th>
+            <th>Espèce</th>
+            <th>Nombre d'individus</th>
         </tr>
 
-    <?php } ?>
+        <?php foreach ($collectes as $collecte) { ?>
 
-</table>
+            <tr>
+                <td><?= $collecte['id_collecte'] ?></td>
 
-<br>
+                <td><?= htmlspecialchars($collecte['date_collecte'] ?? '') ?></td>
 
-<a href="dashboard.php">Retour au tableau de bord</a>
+                <td><?= htmlspecialchars($collecte['nom_plage'] ?? '') ?></td>
+
+                <td><?= htmlspecialchars($collecte['nom_etude'] ?? '') ?></td>
+
+                <td><?= htmlspecialchars($collecte['latitude'] ?? '') ?></td>
+
+                <td><?= htmlspecialchars($collecte['longitude'] ?? '') ?></td>
+
+                <td><?= htmlspecialchars($collecte['nom_espece'] ?? 'Aucun comptage') ?></td>
+
+                <td><?= $collecte['nombre_individus'] ?? '-' ?></td>
+            </tr>
+
+        <?php } ?>
+
+    </table>
+
+    <p><a href="dashboard.php">← Retour au tableau de bord</a></p>
+
+</div>
+
+</body>
+</html>

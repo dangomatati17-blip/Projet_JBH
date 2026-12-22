@@ -1,7 +1,6 @@
 <?php
 session_start();
 
-// Vérifier si l'utilisateur est connecté et administrateur
 if (!isset($_SESSION['user']) || $_SESSION['user']['role'] != 'admin') {
     header("Location: login.php");
     exit();
@@ -10,83 +9,248 @@ if (!isset($_SESSION['user']) || $_SESSION['user']['role'] != 'admin') {
 include_once "config.php";
 
 $db = new PDO(
-    'mysql:host='.Config::HOST.';dbname='.Config::DBNAME,
-    Config::USER,
-    Config::PASSWORD
+        'mysql:host=' . Config::HOST . ';dbname=' . Config::DBNAME . ';charset=utf8mb4',
+        Config::USER,
+        Config::PASSWORD
 );
 
-// Nombre total de collectes
-$req = $db->prepare('SELECT COUNT(*) AS total FROM Collecte_des_donnes');
-$req->execute();
-$total_collectes = $req->fetch();
+$db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
-// Nombre total d'individus comptés
-$req = $db->prepare('SELECT SUM(nombre_individus) AS total FROM Comptage_espece');
-$req->execute();
-$total_individus = $req->fetch();
+// Statistiques générales
+$totalCollectes = $db->query(
+        "SELECT COUNT(*) FROM Collecte_des_donnes"
+)->fetchColumn();
 
-// Résultats par espèce
-$req = $db->prepare(
-    'SELECT Espece.nom_espece, SUM(Comptage_espece.nombre_individus) AS total
-    FROM Comptage_espece
-    INNER JOIN Espece ON Comptage_espece.id_espece = Espece.id_espece
-    GROUP BY Espece.id_espece, Espece.nom_espece'
-);
-$req->execute();
-$especes = $req->fetchAll();
+$totalIndividus = $db->query(
+        "SELECT COALESCE(SUM(nombre_individus), 0) FROM Comptage_zone"
+)->fetchColumn();
 
-// Résultats par étude
-$req = $db->prepare(
-    'SELECT Etudes.nom_etude, COUNT(DISTINCT Collecte_des_donnes.id_collecte) AS total
-    FROM Etudes
-    LEFT JOIN Collecte_des_donnes
-    ON Etudes.id_etude = Collecte_des_donnes.id_etude
-    GROUP BY Etudes.id_etude, Etudes.nom_etude'
-);
-$req->execute();
-$etudes = $req->fetchAll();
+// Surfaces totales par plage
+$surfaces = $db->query("
+    SELECT c.id_plage, SUM(z.surface_m2) AS surface
+    FROM Collecte_des_donnes c
+    JOIN zone z ON z.id_collecte = c.id_collecte
+    GROUP BY c.id_plage
+")->fetchAll(PDO::FETCH_KEY_PAIR);
+
+// Résultats par plage et par espèce
+$req = $db->query("
+    SELECT p.id_plage, p.nom_plage, p.superficie_estran,
+           e.nom_espece, SUM(cz.nombre_individus) AS individus
+    FROM Plage p
+    JOIN Collecte_des_donnes c ON c.id_plage = p.id_plage
+    JOIN zone z ON z.id_collecte = c.id_collecte
+    JOIN Comptage_zone cz ON cz.id_zone = z.id_zone
+    JOIN Espece e ON e.id_espece = cz.id_espece
+    GROUP BY p.id_plage, p.nom_plage, p.superficie_estran, e.id_espece
+    ORDER BY p.nom_plage, e.nom_espece
+");
+
+$plages = [];
+
+foreach ($req->fetchAll(PDO::FETCH_ASSOC) as $r) {
+
+    $id = $r['id_plage'];
+    $surface = (float) ($surfaces[$id] ?? 0);
+
+    $densite = $surface > 0 ? $r['individus'] / $surface : 0;
+    $population = $densite * $r['superficie_estran'];
+
+    if (!isset($plages[$id])) {
+        $plages[$id] = [
+                'nom' => $r['nom_plage'],
+                'especes' => [],
+                'population' => 0
+        ];
+    }
+
+    $plages[$id]['especes'][] = [
+            'nom' => $r['nom_espece'],
+            'individus' => $r['individus'],
+            'densite' => $densite,
+            'population' => $population
+    ];
+
+    $plages[$id]['population'] += $population;
+}
+
+// Surfaces échantillonnées par étude et par plage
+$req = $db->query("
+    SELECT c.id_etude, c.id_plage, SUM(z.surface_m2) AS surface
+    FROM Collecte_des_donnes c
+    JOIN zone z ON z.id_collecte = c.id_collecte
+    GROUP BY c.id_etude, c.id_plage
+");
+
+$surfacesEtude = [];
+
+foreach ($req->fetchAll(PDO::FETCH_ASSOC) as $r) {
+    $surfacesEtude[$r['id_etude']][$r['id_plage']] = $r['surface'];
+}
+
+// Bilan par étude et par espèce
+$req = $db->query("
+    SELECT e.id_etude, e.nom_etude,
+           p.id_plage, p.superficie_estran,
+           es.id_espece, es.nom_espece,
+           SUM(cz.nombre_individus) AS individus
+    FROM Etudes e
+    JOIN Collecte_des_donnes c ON c.id_etude = e.id_etude
+    JOIN Plage p ON p.id_plage = c.id_plage
+    JOIN zone z ON z.id_collecte = c.id_collecte
+    JOIN Comptage_zone cz ON cz.id_zone = z.id_zone
+    JOIN Espece es ON es.id_espece = cz.id_espece
+    GROUP BY e.id_etude, e.nom_etude, p.id_plage,
+             p.superficie_estran, es.id_espece, es.nom_espece
+");
+
+$etudes = [];
+
+foreach ($req->fetchAll(PDO::FETCH_ASSOC) as $r) {
+
+    $idEtude = $r['id_etude'];
+    $idPlage = $r['id_plage'];
+
+    $surface = (float) ($surfacesEtude[$idEtude][$idPlage] ?? 0);
+
+    $densite = $surface > 0 ? $r['individus'] / $surface : 0;
+    $population = $densite * $r['superficie_estran'];
+
+    if (!isset($etudes[$idEtude])) {
+        $etudes[$idEtude] = [
+                'nom' => $r['nom_etude'],
+                'especes' => [],
+                'population' => 0,
+                'individus' => 0,
+                'surface' => 0
+        ];
+    }
+
+    $idEspece = $r['id_espece'];
+
+    if (!isset($etudes[$idEtude]['especes'][$idEspece])) {
+        $etudes[$idEtude]['especes'][$idEspece] = [
+                'nom' => $r['nom_espece'],
+                'population' => 0
+        ];
+    }
+
+    $etudes[$idEtude]['especes'][$idEspece]['population'] += $population;
+    $etudes[$idEtude]['population'] += $population;
+    $etudes[$idEtude]['individus'] += $r['individus'];
+}
+
+// Surface totale échantillonnée par étude
+$req = $db->query("
+    SELECT c.id_etude, SUM(z.surface_m2) AS surface
+    FROM Collecte_des_donnes c
+    JOIN zone z ON z.id_collecte = c.id_collecte
+    GROUP BY c.id_etude
+");
+
+foreach ($req->fetchAll(PDO::FETCH_ASSOC) as $r) {
+    if (isset($etudes[$r['id_etude']])) {
+        $etudes[$r['id_etude']]['surface'] = $r['surface'];
+    }
+}
 ?>
 
-<h1>Consultation des résumés</h1>
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Statistiques - IFROCEAN</title>
+    <link rel="stylesheet" href="Css/style.css">
+</head>
 
-<h2>Statistiques générales</h2>
+<body>
+<div class="connexion">
 
-<p>Total des collectes : <?php echo $total_collectes['total']; ?></p>
+    <h1>IFROCEAN</h1>
+    <p class="sous-titre">Statistiques du projet</p>
 
-<p>Total des individus comptés : <?php echo $total_individus['total'] ?? 0; ?></p>
+    <h2>Statistiques générales</h2>
 
-<h2>Résultats par espèce</h2>
+    <form>
+        <h3>Total des collectes</h3>
+        <p><?= $totalCollectes ?></p>
 
-<table border="1" cellpadding="10">
-    <tr>
-        <th>Espèce</th>
-        <th>Nombre d'individus</th>
-    </tr>
+        <h3>Total des individus comptés</h3>
+        <p><?= $totalIndividus ?></p>
+    </form>
 
-    <?php foreach ($especes as $espece) { ?>
-        <tr>
-            <td><?php echo htmlspecialchars($espece['nom_espece']); ?></td>
-            <td><?php echo $espece['total']; ?></td>
-        </tr>
-    <?php } ?>
-</table>
+    <h2>Résultats par plage</h2>
 
-<h2>Résultats par étude</h2>
+    <?php foreach ($plages as $plage): ?>
 
-<table border="1" cellpadding="10">
-    <tr>
-        <th>Étude</th>
-        <th>Nombre de collectes</th>
-    </tr>
+        <h3><?= htmlspecialchars($plage['nom']) ?></h3>
+        <p>Nombre d'espèces : <?= count($plage['especes']) ?></p>
 
-    <?php foreach ($etudes as $etude) { ?>
-        <tr>
-            <td><?php echo htmlspecialchars($etude['nom_etude']); ?></td>
-            <td><?php echo $etude['total']; ?></td>
-        </tr>
-    <?php } ?>
-</table>
+        <table>
+            <tr>
+                <th>Espèce</th>
+                <th>Individus comptés</th>
+                <th>Densité (individus/m²)</th>
+                <th>Population estimée</th>
+            </tr>
 
-<br>
+            <?php foreach ($plage['especes'] as $espece): ?>
+                <tr>
+                    <td><?= htmlspecialchars($espece['nom']) ?></td>
+                    <td><?= $espece['individus'] ?></td>
+                    <td><?= round($espece['densite'], 4) ?></td>
+                    <td><?= round($espece['population']) ?></td>
+                </tr>
+            <?php endforeach; ?>
+        </table>
 
-<a href="dashboard.php">Retour au tableau de bord</a>
+        <p>
+            Population totale estimée :
+            <?= round($plage['population']) ?> individus
+        </p>
+
+    <?php endforeach; ?>
+
+    <h2>Bilan par étude</h2>
+
+    <?php foreach ($etudes as $etude): ?>
+
+        <h3><?= htmlspecialchars($etude['nom']) ?></h3>
+
+        <p>Nombre d'espèces : <?= count($etude['especes']) ?></p>
+
+        <table>
+            <tr>
+                <th>Espèce</th>
+                <th>Population estimée</th>
+            </tr>
+
+            <?php foreach ($etude['especes'] as $espece): ?>
+                <tr>
+                    <td><?= htmlspecialchars($espece['nom']) ?></td>
+                    <td><?= round($espece['population']) ?></td>
+                </tr>
+            <?php endforeach; ?>
+        </table>
+
+        <p>
+            Population totale estimée :
+            <?= round($etude['population']) ?> individus
+        </p>
+
+        <p>
+            Densité moyenne globale :
+            <?= $etude['surface'] > 0
+                    ? round($etude['individus'] / $etude['surface'], 4)
+                    : 0 ?>
+            ind/m²
+        </p>
+
+    <?php endforeach; ?>
+
+    <p><a href="dashboard.php">← Retour au tableau de bord</a></p>
+
+</div>
+</body>
+</html>

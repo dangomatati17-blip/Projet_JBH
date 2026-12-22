@@ -1,6 +1,7 @@
 <?php
 session_start();
 
+// Vérifier que l'utilisateur est un préleveur
 if (!isset($_SESSION['user']) || $_SESSION['user']['role'] != 'preleveur') {
     header("Location: login.php");
     exit();
@@ -8,10 +9,11 @@ if (!isset($_SESSION['user']) || $_SESSION['user']['role'] != 'preleveur') {
 
 include_once "config.php";
 
+// Connexion à la base de données
 $db = new PDO(
-    'mysql:host='.Config::HOST.';dbname='.Config::DBNAME,
-    Config::USER,
-    Config::PASSWORD
+        'mysql:host=' . Config::HOST . ';dbname=' . Config::DBNAME . ';charset=utf8mb4',
+        Config::USER,
+        Config::PASSWORD
 );
 
 // Récupérer les collectes
@@ -24,60 +26,93 @@ $req = $db->prepare('SELECT * FROM Espece');
 $req->execute();
 $especes = $req->fetchAll();
 
+$message = '';
+
 // Enregistrer le comptage
 if (isset($_POST['envoyer'])) {
 
     $req = $db->prepare(
-        'INSERT INTO Comptage_espece
-    (id_collecte, id_espece, nombre_individus)
-    VALUES (?, ?, ?)
-    ON DUPLICATE KEY UPDATE
-    nombre_individus = VALUES(nombre_individus)'
+            'INSERT INTO Comptage_espece
+        (id_collecte, id_espece, nombre_individus)
+        VALUES (?, ?, ?)
+        ON DUPLICATE KEY UPDATE
+        nombre_individus = VALUES(nombre_individus)'
     );
 
     $req->execute([
-        $_POST['id_collecte'],
-        $_POST['id_espece'],
-        $_POST['nombre_individus']
+            $_POST['id_collecte'],
+            $_POST['id_espece'],
+            $_POST['nombre_individus']
     ]);
 
-    echo "Comptage enregistré !";
+    $message = "Comptage enregistré !";
 }
 ?>
 
-<h1>Comptage des espèces</h1>
+<!DOCTYPE html>
+<html lang="fr">
 
-<form method="POST">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Comptage des espèces - IFROCEAN</title>
+    <link rel="stylesheet" href="Css/style.css">
+</head>
 
-    Collecte :
-    <select name="id_collecte" required>
-        <?php foreach ($collectes as $collecte) { ?>
-            <option value="<?= $collecte['id_collecte'] ?>">
-                Collecte n° <?= $collecte['id_collecte'] ?>
-            </option>
-        <?php } ?>
-    </select>
+<body>
 
-    <br><br>
+<div class="connexion">
 
-    Espèce :
-    <select name="id_espece" required>
-        <?php foreach ($especes as $espece) { ?>
-            <option value="<?= $espece['id_espece'] ?>">
-                <?= htmlspecialchars($espece['nom_espece']) ?>
-            </option>
-        <?php } ?>
-    </select>
+    <h1>IFROCEAN</h1>
+    <p class="sous-titre">Comptage des espèces</p>
 
-    <br><br>
+    <?php if ($message != '') { ?>
+        <p style="color: green;">
+            <?= htmlspecialchars($message) ?>
+        </p>
+    <?php } ?>
 
-    Nombre d'individus :
-    <input type="number" name="nombre_individus" min="0" required>
+    <form method="POST">
 
-    <br><br>
+        <label>Choisir une collecte :</label>
 
-    <button type="submit" name="envoyer">Enregistrer</button>
+        <select name="id_collecte" required>
+            <option value="">Choisir une collecte</option>
 
-</form>
+            <?php foreach ($collectes as $collecte) { ?>
+                <option value="<?= $collecte['id_collecte'] ?>">
+                    Collecte n° <?= $collecte['id_collecte'] ?>
+                </option>
+            <?php } ?>
 
-<a href="dashboard.php">Retour</a>
+        </select>
+
+        <label>Choisir une espèce :</label>
+
+        <select name="id_espece" required>
+            <option value="">Choisir une espèce</option>
+
+            <?php foreach ($especes as $espece) { ?>
+                <option value="<?= $espece['id_espece'] ?>">
+                    <?= htmlspecialchars($espece['nom_espece']) ?>
+                </option>
+            <?php } ?>
+
+        </select>
+
+        <label>Nombre d'individus :</label>
+
+        <input type="number" name="nombre_individus" min="0" required>
+
+        <button type="submit" name="envoyer">
+            Enregistrer
+        </button>
+
+    </form>
+
+    <p><a href="dashboard.php">← Retour au tableau de bord</a></p>
+
+</div>
+
+</body>
+</html>
