@@ -130,17 +130,13 @@ button a {
     text-align: center;
 }
 /* Bannière IFROCEAN */
+/* Bannière avec photo de plage */
 body::before {
-    content: "IFROCEAN";
+    content: "";
     display: block;
     height: 230px;
     margin: -30px -30px 30px;
     background-image: linear-gradient(rgba(0,0,0,0.3), rgba(0,0,0,0.3)), url("../Images/plage.jpg");
     background-size: cover;
     background-position: center;
-    color: white;
-    text-align: center;
-    line-height: 190px;
-    font-size: 40px;
-    font-weight: bold;
 }
